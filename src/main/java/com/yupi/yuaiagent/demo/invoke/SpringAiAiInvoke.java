@@ -12,13 +12,13 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class SpringAiAiInvoke implements CommandLineRunner {
-
+    //还有chatclient，适合处理复杂的场合
     @Resource
     private ChatModel dashscopeChatModel;
 
     @Override
     public void run(String... args) throws Exception {
-        AssistantMessage assistantMessage = dashscopeChatModel.call(new Prompt("你好，我是鱼皮"))
+        AssistantMessage assistantMessage = dashscopeChatModel.call(new Prompt("你好"))
                 .getResult()
                 .getOutput();
         System.out.println(assistantMessage.getText());

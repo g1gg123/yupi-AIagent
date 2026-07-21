@@ -10,17 +10,17 @@ import org.springframework.stereotype.Component;
 /**
  * Spring AI 框架调用 AI 大模型（Ollama）
  */
-@Component
-public class OllamaAiInvoke implements CommandLineRunner {
-
-    @Resource
-    private ChatModel ollamaChatModel;
-
-    @Override
-    public void run(String... args) throws Exception {
-        AssistantMessage assistantMessage = ollamaChatModel.call(new Prompt("你好，我是鱼皮"))
-                .getResult()
-                .getOutput();
-        System.out.println(assistantMessage.getText());
-    }
-}
+//@Component
+//public class OllamaAiInvoke implements CommandLineRunner {
+//
+//    @Resource
+//    private ChatModel ollamaChatModel;
+//
+//    @Override
+//    public void run(String... args) throws Exception {
+//        AssistantMessage assistantMessage = ollamaChatModel.call(new Prompt("你好，我是鱼皮"))
+//                .getResult()
+//                .getOutput();
+//        System.out.println(assistantMessage.getText());
+//    }
+//}

@@ -1,4 +1,5 @@
 package com.yupi.yuaiagent.demo.invoke;// 建议dashscope SDK的版本 >= 2.12.0
+// 建议dashscope SDK的版本 >= 2.12.0
 import java.util.Arrays;
 import java.lang.System;
 import com.alibaba.dashscope.aigc.generation.Generation;
@@ -10,12 +11,10 @@ import com.alibaba.dashscope.exception.ApiException;
 import com.alibaba.dashscope.exception.InputRequiredException;
 import com.alibaba.dashscope.exception.NoApiKeyException;
 import com.alibaba.dashscope.utils.JsonUtils;
+import com.alibaba.dashscope.utils.Constants;
 
-/**
- * 阿里云灵积 AI SDK 调用
- */
 public class SdkAiInvoke {
-
+    static {Constants.baseHttpApiUrl="https://llm-brs2xgwi06etnkan.cn-beijing.maas.aliyuncs.com/api/v1";}
     public static GenerationResult callWithMessage() throws ApiException, NoApiKeyException, InputRequiredException {
         Generation gen = new Generation();
         Message systemMsg = Message.builder()
@@ -24,7 +23,7 @@ public class SdkAiInvoke {
                 .build();
         Message userMsg = Message.builder()
                 .role(Role.USER.getValue())
-                .content("你好，我是程序员鱼皮，正在带大家开发编程导航 codefather.cn 最新的原创项目 - AI 超级智能体")
+                .content("你是谁？")
                 .build();
         GenerationParam param = GenerationParam.builder()
                 // 若没有配置环境变量，请用百炼API Key将下行替换为：.apiKey("sk-xxx")
@@ -36,7 +35,6 @@ public class SdkAiInvoke {
                 .build();
         return gen.call(param);
     }
-
     public static void main(String[] args) {
         try {
             GenerationResult result = callWithMessage();
