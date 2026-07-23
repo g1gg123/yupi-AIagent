@@ -1,5 +1,8 @@
 ### CUSTOM ###
 application-local.yml
+LEARN/
+tmp
+
 
 HELP.md
 target/
