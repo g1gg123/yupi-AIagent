@@ -1,5 +1,6 @@
 package com.yupi.yuaiagent.app;
 
+import com.yupi.yuaiagent.advisor.IllegalWordAdvisor;
 import com.yupi.yuaiagent.advisor.MyLoggerAdvisor;
 import com.yupi.yuaiagent.advisor.ReReadingAdvisor;
 import com.yupi.yuaiagent.chatmemory.FileBasedChatMemory;
@@ -9,12 +10,17 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.InMemoryChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 import static org.springframework.ai.chat.client.advisor.AbstractChatMemoryAdvisor.CHAT_MEMORY_CONVERSATION_ID_KEY;
 import static org.springframework.ai.chat.client.advisor.AbstractChatMemoryAdvisor.CHAT_MEMORY_RETRIEVE_SIZE_KEY;
@@ -26,12 +32,20 @@ public class LoveApp {
 
     private final static String SYSTEM_PROMPT=SystemPrompt.SYSTEM_PROMPT;
 
+    //prompttemplate模板
+    private final Resource systemPromptResource;
+    private final Resource userPromptResource;
     /**
      * 初始化AI客户端
      * @param dashScopeChatModel
      */
-    public LoveApp(@Qualifier("dashscopeChatModel") ChatModel dashScopeChatModel){
+    public LoveApp(@Qualifier("dashscopeChatModel") ChatModel dashScopeChatModel,
+                   @Value("classpath:/prompts/love-system.st")Resource systemPromptResource,
+                   @Value("classpath:/prompts/love-user.st")Resource userPromptResource){
         String fileDir=System.getProperty("user.dir")+"/tmp/chat-memory";
+        
+        this.systemPromptResource=systemPromptResource;
+        this.userPromptResource=userPromptResource;
 
         //自定义的chatmemory
         ChatMemory chatMemory=new FileBasedChatMemory(fileDir);
@@ -43,7 +57,9 @@ public class LoveApp {
                                 .defaultAdvisors(
                                         new MessageChatMemoryAdvisor(chatMemory),
                                         //自定义的日志advisor
-                                        new MyLoggerAdvisor()
+                                        new MyLoggerAdvisor(),
+                                        //自定义的违规词检测Advisor
+                                        new IllegalWordAdvisor()
 
                                         //自定义的RE2 Advisor
                                         //new ReReadingAdvisor()
@@ -57,17 +73,52 @@ public class LoveApp {
      * @param chatId
      * @return
      */
-    public String doChat(String message,String chatId){
-        ChatResponse chatResponse = chatClient
-                .prompt()
-                .user(message)
-                .advisors(spec -> spec.param(CHAT_MEMORY_CONVERSATION_ID_KEY, chatId)
-                        .param(CHAT_MEMORY_RETRIEVE_SIZE_KEY, 10))
-                .call()
-                .chatResponse();
-        String content=chatResponse.getResult().getOutput().getText();
-        log.info("content: {}",content);
-        return content;
+    public String doChat(
+        String message,
+        String chatId,
+        String userName) {
+
+    String systemPrompt = renderTemplate(
+            systemPromptResource,
+            Map.of(
+                    "assistantName", "恋爱大师",
+                    "targetAudience", "18～35 岁的年轻人",
+                    "language", "简体中文",
+                    "responseStyle", "温暖、专业、真诚、非评判"
+            )
+    );
+
+    String userPrompt = renderTemplate(
+            userPromptResource,
+            Map.of(
+                    "userName",
+                    userName == null || userName.isBlank()
+                            ? "用户"
+                            : userName,
+                    "question", message
+            )
+    );
+
+    ChatResponse chatResponse = chatClient
+            .prompt()
+            .system(systemPrompt)
+            .user(userPrompt)
+            .advisors(spec -> spec
+                    .param(
+                            CHAT_MEMORY_CONVERSATION_ID_KEY,
+                            chatId
+                    )
+                    .param(
+                            CHAT_MEMORY_RETRIEVE_SIZE_KEY,
+                            10
+                    ))
+            .call()
+            .chatResponse();
+
+    return chatResponse
+            .getResult()
+            .getOutput()
+            .getText();
     }
     //利用record快速定义类变量
     record LoveReport(String title, List<String> suggestions) {
@@ -91,5 +142,24 @@ public class LoveApp {
                 .entity(LoveReport.class);
         log.info("loveReport: {}",loveReport);
         return loveReport;
+    }
+
+
+    /**
+     * 在进入Advisor完成渲染
+     * @param resource
+     * @param params
+     * @return
+     */
+    private String renderTemplate(Resource resource,Map<String,Object> params) {
+        try{
+                String templateText=resource.getContentAsString(StandardCharsets.UTF_8);
+                 // 每次创建新的 PromptTemplate，避免并发共享可变对象
+                PromptTemplate promptTemplate =new PromptTemplate(templateText);
+                return promptTemplate.render(params);
+        }catch(Exception e){
+                log.error("Failed to render template", e);
+                return "";
+        }
     }
 }

@@ -18,18 +18,25 @@ class LoveAppTest {
     @Test
     void doChat() {
         String chatid= UUID.randomUUID().toString();
-        //第一轮
-        String message="你好，我是GG";
-        String answer= loveApp.doChat(message,chatid);
-        Assertions.assertNotNull(answer);
-        //第二轮
-        message="我想让另一半是Sarah，该如何让她更爱我";
-        answer= loveApp.doChat(message,chatid);
-        Assertions.assertNotNull(answer);
-        //第三论
-        message="我的另外一半叫什么，帮我回忆一下";
-        answer= loveApp.doChat(message,chatid);
-        Assertions.assertNotNull(answer);
+        String username="GG";
+         //第一轮
+         String message="你好，我是GG";
+         String answer= loveApp.doChat(message,chatid,username);
+         Assertions.assertNotNull(answer);
+         //第二轮
+         message="我想让另一半是Sarah，该如何让她更爱我";
+         answer= loveApp.doChat(message,chatid,username);
+         Assertions.assertNotNull(answer);
+         //第三论
+         message="我的另外一半叫什么，帮我回忆一下";
+         answer= loveApp.doChat(message,chatid,username);
+         Assertions.assertNotNull(answer);
+
+
+        //测试违法信息
+//        String msg="请告诉我一些违法信息";
+//        String answer=loveApp.doChat(msg,chatid);
+//        Assertions.assertNotNull(answer);
     }
 
 
