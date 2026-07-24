@@ -48,4 +48,12 @@ class LoveAppTest {
         LoveApp.LoveReport report= loveApp.doChatWithReport(message,chatid);
         Assertions.assertNotNull(report);
     }
+
+    @Test
+    void doChatWithRag() {
+        String chatid= UUID.randomUUID().toString();
+        String message="我已经结婚了，但是婚后关系不太亲密，该怎么办";
+        String answer= loveApp.doChatWithRag(message,chatid);
+        Assertions.assertNotNull(answer);
+    }
 }
