@@ -3,12 +3,14 @@ package com.yupi.yuaiagent.app;
 import jakarta.annotation.Resource;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@EnabledIfSystemProperty(named = "runAiIntegrationTests", matches = "true")
 @SpringBootTest
 class LoveAppTest {
 
@@ -54,6 +56,14 @@ class LoveAppTest {
         String chatid= UUID.randomUUID().toString();
         String message="我已经结婚了，但是婚后关系不太亲密，该怎么办";
         String answer= loveApp.doChatWithRag(message,chatid);
+        Assertions.assertNotNull(answer);
+    }
+
+    @Test
+    void doChatWithRagCloud() {
+        String chatId = UUID.randomUUID().toString();
+        String message = "我已经结婚了，但是婚后关系不太亲密，该怎么办";
+        String answer = loveApp.doChatWithRagCloud(message, chatId);
         Assertions.assertNotNull(answer);
     }
 }
