@@ -26,3 +26,8 @@ knife4j:
   enable: true
   setting:
     language: zh_cn
+
+app:
+  rag:
+    cloud:
+      index-name: 恋爱大师-开启meita版
