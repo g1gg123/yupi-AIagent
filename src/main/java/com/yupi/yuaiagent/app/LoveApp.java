@@ -36,6 +36,9 @@ public class LoveApp {
 
     private final static String SYSTEM_PROMPT=SystemPrompt.SYSTEM_PROMPT;
 
+    @jakarta.annotation.Resource(name = "PgVectorVectorStore")
+    private VectorStore pgVectorStore;
+
     //prompttemplate模板
     private final Resource systemPromptResource;
     private final Resource userPromptResource;
@@ -172,7 +175,11 @@ public class LoveApp {
                                 )
                                 .advisors(new MyLoggerAdvisor())
                                 //结合rag回答
-                                .advisors(new QuestionAnswerAdvisor(loveAppVectorStore))
+                                //.advisors(new QuestionAnswerAdvisor(loveAppVectorStore))
+                                //基于pgvecto向量存储回答
+                                //.advisors(new QuestionAnswerAdvisor(pgVectorStore))
+                                //结合云知识库回答
+                                .advisors(loveAppRagCloudAdvisor)
                                 .call()
                                 .chatResponse();
         String content=chatResponse.getResult().getOutput().getText();
