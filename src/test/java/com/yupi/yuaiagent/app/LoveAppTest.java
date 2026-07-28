@@ -4,8 +4,13 @@ import jakarta.annotation.Resource;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.ai.chat.client.advisor.api.Advisor;
+import org.springframework.ai.document.Document;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import com.yupi.yuaiagent.rag.LoveAppDocumentLoader;
+
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -16,6 +21,13 @@ class LoveAppTest {
 
     @Resource
     private LoveApp loveApp;
+
+    @Resource
+    private LoveAppDocumentLoader loveAppDocumentLoader;
+
+    @Resource(name = "loveAppLocalRagAdvisor")
+    private Advisor loveAppLocalRagAdvisor;
+
 
     @Test
     void doChat() {
@@ -65,5 +77,28 @@ class LoveAppTest {
         String message = "我已经结婚了，但是婚后关系不太亲密，该怎么办";
         String answer = loveApp.doChatWithRagCloud(message, chatId);
         Assertions.assertNotNull(answer);
+    }
+    
+
+    /**
+     * 测试根据元信息过滤
+     */
+    @Test
+    void localDocumentsContainMetadataRequiredByRagFilter() {
+        List<Document> documents = loveAppDocumentLoader.loadMarkdowns();
+
+        Assertions.assertFalse(documents.isEmpty());
+        for (Document document : documents) {
+            Assertions.assertAll(
+                    () -> Assertions.assertEquals(
+                            "local",
+                            document.getMetadata().get("source_type")
+                    ),
+                    () -> Assertions.assertEquals(
+                            "love_guide",
+                            document.getMetadata().get("document_kind")
+                    )
+            );
+        }
     }
 }

@@ -38,10 +38,10 @@ public class PgVectorVectorStoreConfig {
                 .build();
 
         //加载本地文档
-        //List<Document> documents=loveAppDocumentLoader.loadMarkdowns();
+        List<Document> documents=loveAppDocumentLoader.loadMarkdowns();
 
         //加载github文档
-        List<Document> documents=loveAppDocumentLoader.loadGitHubDocuments();
+        //List<Document> documents=loveAppDocumentLoader.loadGitHubDocuments();
 
         //自动补充元数据
         List<Document> enrichiDocuments=myKeywordEnricher.enrichDocuments(documents);

@@ -3,6 +3,7 @@ package com.yupi.yuaiagent.rag;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.ai.document.Document;
 import org.springframework.ai.reader.markdown.MarkdownDocumentReader;
@@ -45,8 +46,13 @@ public class LoveAppDocumentLoader {
                                 .withIncludeCodeBlock(false)
                                 .withIncludeBlockquote(false)
                                 .withAdditionalMetadata(
-                                        "filename",
-                                        filename
+                                       Map.of(
+                                                "filename",filename,
+                                                "source_type", "local",
+                                                "document_kind", "love_guide",
+                                                "language", "zh-CN",
+                                                "visibility", "public"
+                                       )
                                 )
                                 .build();
 

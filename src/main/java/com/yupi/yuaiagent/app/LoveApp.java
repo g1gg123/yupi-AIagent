@@ -2,14 +2,11 @@ package com.yupi.yuaiagent.app;
 
 import com.yupi.yuaiagent.advisor.IllegalWordAdvisor;
 import com.yupi.yuaiagent.advisor.MyLoggerAdvisor;
-import com.yupi.yuaiagent.advisor.ReReadingAdvisor;
 import com.yupi.yuaiagent.chatmemory.FileBasedChatMemory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
-import org.springframework.ai.chat.client.advisor.QuestionAnswerAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.memory.InMemoryChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.PromptTemplate;
@@ -24,8 +21,6 @@ import lombok.extern.slf4j.Slf4j;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.Vector;
-
 import static org.springframework.ai.chat.client.advisor.AbstractChatMemoryAdvisor.CHAT_MEMORY_CONVERSATION_ID_KEY;
 import static org.springframework.ai.chat.client.advisor.AbstractChatMemoryAdvisor.CHAT_MEMORY_RETRIEVE_SIZE_KEY;
 
@@ -45,6 +40,9 @@ public class LoveApp {
     
     @jakarta.annotation.Resource
     private VectorStore loveAppVectorStore;
+
+    @jakarta.annotation.Resource(name = "loveAppLocalRagAdvisor")
+    private Advisor loveAppLocalRagAdvisor;
 
     @jakarta.annotation.Resource(name = "loveAppRagCloudAdvisor")
     private Advisor loveAppRagCloudAdvisor;
@@ -177,9 +175,11 @@ public class LoveApp {
                                 //结合rag回答
                                 //.advisors(new QuestionAnswerAdvisor(loveAppVectorStore))
                                 //基于pgvecto向量存储回答
-                                .advisors(new QuestionAnswerAdvisor(pgVectorStore))
+                                //.advisors(new QuestionAnswerAdvisor(pgVectorStore))
                                 //结合云知识库回答
                                 //.advisors(loveAppRagCloudAdvisor)
+                                //基于 Retrieval​AugmentationAdvisor 查询增强‌顾问,基于元信息过滤
+                                .advisors(loveAppLocalRagAdvisor)
                                 .call()
                                 .chatResponse();
         String content=chatResponse.getResult().getOutput().getText();
