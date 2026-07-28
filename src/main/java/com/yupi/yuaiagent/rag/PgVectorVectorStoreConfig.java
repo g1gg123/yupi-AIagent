@@ -22,6 +22,9 @@ public class PgVectorVectorStoreConfig {
     @Resource
     private LoveAppDocumentLoader loveAppDocumentLoader;
     
+    @Resource
+    private MyKeywordEnricher myKeywordEnricher;
+
     @Bean
     public VectorStore PgVectorVectorStore(JdbcTemplate jdbcTemplate, @Qualifier("dashscopeEmbeddingModel") EmbeddingModel dashScopeEmbeddingModel){
         VectorStore vectorStore = PgVectorStore.builder(jdbcTemplate, dashScopeEmbeddingModel)
@@ -36,7 +39,12 @@ public class PgVectorVectorStoreConfig {
 
         //加载文档
         List<Document> documents=loveAppDocumentLoader.loadMarkdowns();
-        vectorStore.add(documents);
+
+        //自动补充元数据
+        List<Document> enrichiDocuments=myKeywordEnricher.enrichDocuments(documents);
+
+
+        vectorStore.add(enrichiDocuments);
         return vectorStore;
         
     }
