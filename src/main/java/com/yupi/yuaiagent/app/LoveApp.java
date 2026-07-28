@@ -177,9 +177,9 @@ public class LoveApp {
                                 //结合rag回答
                                 //.advisors(new QuestionAnswerAdvisor(loveAppVectorStore))
                                 //基于pgvecto向量存储回答
-                                //.advisors(new QuestionAnswerAdvisor(pgVectorStore))
+                                .advisors(new QuestionAnswerAdvisor(pgVectorStore))
                                 //结合云知识库回答
-                                .advisors(loveAppRagCloudAdvisor)
+                                //.advisors(loveAppRagCloudAdvisor)
                                 .call()
                                 .chatResponse();
         String content=chatResponse.getResult().getOutput().getText();

@@ -23,31 +23,87 @@ public class LoveAppDocumentLoader {
     
     private final ResourcePatternResolver resourcePatternResolver;
 
-    public LoveAppDocumentLoader(ResourcePatternResolver resourcePatternResolver){
-        this.resourcePatternResolver=resourcePatternResolver;
+    private final GitHubDocumentReader gitHubDocumentReader;
+
+    public LoveAppDocumentLoader(ResourcePatternResolver resourcePatternResolver, GitHubDocumentReader gitHubDocumentReader) {
+
+        this.resourcePatternResolver = resourcePatternResolver;
+
+        this.gitHubDocumentReader = gitHubDocumentReader;
     }
 
-    public List<Document> loadMarkdowns(){
-        List<Document> allDocuments=new ArrayList<>();
-
+    public List<Document> loadMarkdowns() {
+        List<Document> allDocuments = new ArrayList<>();
         try {
-            Resource[] resources= resourcePatternResolver.getResources("classpath:documents/*.md");
-            for(Resource resource:resources){
-                String filename=resource.getFilename();
-                 MarkdownDocumentReaderConfig config = MarkdownDocumentReaderConfig.builder()
-                    .withHorizontalRuleCreateDocument(true)
-                    .withIncludeCodeBlock(false)
-                    .withIncludeBlockquote(false)
-                    .withAdditionalMetadata("filename", filename)
-                    .build();
-                MarkdownDocumentReader reader = new MarkdownDocumentReader(resource, config);
+            Resource[] resources = resourcePatternResolver.getResources("classpath:documents/*.md");
+            for (Resource resource : resources) {
+                String filename = resource.getFilename();
+
+                MarkdownDocumentReaderConfig config = MarkdownDocumentReaderConfig
+                                .builder()
+                                .withHorizontalRuleCreateDocument(true)
+                                .withIncludeCodeBlock(false)
+                                .withIncludeBlockquote(false)
+                                .withAdditionalMetadata(
+                                        "filename",
+                                        filename
+                                )
+                                .build();
+
+                MarkdownDocumentReader reader =
+                        new MarkdownDocumentReader(
+                                resource,
+                                config
+                        );
+
                 allDocuments.addAll(reader.get());
             }
-        } catch (IOException e) {
-            log.error("加载文档失败", e);
-            throw new RuntimeException("加载文档失败", e);
+        }
+        catch (IOException e) {
+            log.error("加载本地文档失败", e);
+            throw new RuntimeException(
+                    "加载本地文档失败",
+                    e
+            );
         }
 
         return allDocuments;
+    }
+
+    public List<Document> loadGitHubDocuments() {
+        log.info("开始读取 GitHub 仓库文档");
+
+        List<Document> documents =
+                gitHubDocumentReader.get();
+
+        log.info(
+                "GitHub 仓库读取完成，共读取 {} 个文件",
+                documents.size()
+        );
+
+        return documents;
+    }
+
+    public List<Document> loadAllDocuments() {
+        List<Document> documents =
+                new ArrayList<>();
+
+        List<Document> localDocuments =
+                loadMarkdowns();
+
+        List<Document> githubDocuments =
+                loadGitHubDocuments();
+
+        documents.addAll(localDocuments);
+        documents.addAll(githubDocuments);
+
+        log.info(
+                "文档加载完成：本地 {} 个，GitHub {} 个，总计 {} 个",
+                localDocuments.size(),
+                githubDocuments.size(),
+                documents.size()
+        );
+
+        return documents;
     }
 }

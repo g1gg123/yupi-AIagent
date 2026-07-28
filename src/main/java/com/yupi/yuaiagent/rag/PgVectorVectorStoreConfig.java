@@ -37,8 +37,11 @@ public class PgVectorVectorStoreConfig {
                 .maxDocumentBatchSize(10000)
                 .build();
 
-        //加载文档
-        List<Document> documents=loveAppDocumentLoader.loadMarkdowns();
+        //加载本地文档
+        //List<Document> documents=loveAppDocumentLoader.loadMarkdowns();
+
+        //加载github文档
+        List<Document> documents=loveAppDocumentLoader.loadGitHubDocuments();
 
         //自动补充元数据
         List<Document> enrichiDocuments=myKeywordEnricher.enrichDocuments(documents);
