@@ -1,5 +1,8 @@
 package com.yupi.yuaiagent.app;
 
+import cn.hutool.core.io.FileUtil;
+import com.yupi.yuaiagent.constant.FileConstant;
+import com.yupi.yuaiagent.rag.LoveAppDocumentLoader;
 import jakarta.annotation.Resource;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -8,12 +11,10 @@ import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.document.Document;
 import org.springframework.boot.test.context.SpringBootTest;
 
-import com.yupi.yuaiagent.rag.LoveAppDocumentLoader;
-
+import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfSystemProperty(named = "runAiIntegrationTests", matches = "true")
 @SpringBootTest
@@ -121,6 +122,44 @@ class LoveAppTest {
 
 
         testMessage("生成一份‘七夕约会计划’PDF，包含餐厅预订、活动流程和礼物清单");
+    }
+
+    @Test
+    void doChatWithToolsManually() {
+        String testId = UUID.randomUUID().toString();
+        String fileName = "manual-tool-call-" + testId + ".txt";
+        String expectedContent = "manual-tool-call-marker-" + testId;
+        File testFile = FileUtil.file(
+                FileConstant.FILE_SAVE_DIR,
+                "file",
+                fileName
+        );
+
+        try {
+            String chatId = UUID.randomUUID().toString();
+            String message = """
+                    必须调用 writeToFile 工具写入文件，不要使用其他工具。
+                    fileName 参数必须是：%s
+                    content 参数必须是：%s
+                    不要改写以上两个参数，工具执行完成后只回复“完成”。
+                    """.formatted(fileName, expectedContent);
+
+            String answer = loveApp.doChatWithToolsManually(message, chatId);
+
+            Assertions.assertNotNull(answer);
+            Assertions.assertFalse(answer.isBlank());
+            Assertions.assertTrue(
+                    FileUtil.isFile(testFile),
+                    "模型应通过 writeToFile 工具创建测试文件"
+            );
+            Assertions.assertEquals(
+                    expectedContent,
+                    FileUtil.readString(testFile, StandardCharsets.UTF_8)
+            );
+        }
+        finally {
+            FileUtil.del(testFile);
+        }
     }
 
 

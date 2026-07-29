@@ -3,13 +3,20 @@ package com.yupi.yuaiagent.app;
 import com.yupi.yuaiagent.advisor.IllegalWordAdvisor;
 import com.yupi.yuaiagent.advisor.MyLoggerAdvisor;
 import com.yupi.yuaiagent.chatmemory.FileBasedChatMemory;
+import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.chat.prompt.PromptTemplate;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -22,6 +29,10 @@ import lombok.extern.slf4j.Slf4j;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
 import static org.springframework.ai.chat.client.advisor.AbstractChatMemoryAdvisor.CHAT_MEMORY_CONVERSATION_ID_KEY;
 import static org.springframework.ai.chat.client.advisor.AbstractChatMemoryAdvisor.CHAT_MEMORY_RETRIEVE_SIZE_KEY;
 
@@ -48,6 +59,10 @@ public class LoveApp {
     @jakarta.annotation.Resource(name = "loveAppRagCloudAdvisor")
     private Advisor loveAppRagCloudAdvisor;
 
+    // ToolCallingManager 相关
+    private static final int MAX_TOOL_ROUNDS = 8;
+    private final ChatModel chatModel;
+    private final ToolCallingManager toolCallingManager = ToolCallingManager.builder().build();
 
     /**
      * 初始化AI客户端
@@ -56,6 +71,8 @@ public class LoveApp {
     public LoveApp(@Qualifier("dashscopeChatModel") ChatModel dashScopeChatModel,
                    @Value("classpath:/prompts/love-system.st")Resource systemPromptResource,
                    @Value("classpath:/prompts/love-user.st")Resource userPromptResource){
+
+        this.chatModel = dashScopeChatModel;
         String fileDir=System.getProperty("user.dir")+"/tmp/chat-memory";
         
         this.systemPromptResource=systemPromptResource;
@@ -247,5 +264,198 @@ public class LoveApp {
         log.info("content: {}", content);
         return content;
     }
+    /**
+     * 利用 ToolCallingManager 手动控制工具执行流程。
+     *
+     * @param message 用户消息
+     * @param chatId 会话 ID，用于关联日志
+     * @return 模型最终回答或直接返回的工具结果
+     */
+    public String doChatWithToolsManually(String message, String chatId) {
+        String runId = UUID.randomUUID().toString();
+        DashScopeChatOptions options = DashScopeChatOptions.builder()
+                .withFunctionCallbacks(List.of(allTools))
+                .withProxyToolCalls(true)
+                .build();
 
+        Prompt prompt = new Prompt(message, options);
+        long runStarted = System.nanoTime();
+        for (int round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+            long modelStarted = System.nanoTime();
+
+            ChatResponse response;
+            try {
+                response = chatModel.call(prompt);
+            }
+            catch (RuntimeException exception) {
+                log.error(
+                        "event=model_call_failed runId={} chatId={} round={} errorType={}",
+                        runId, chatId, round,
+                        exception.getClass().getSimpleName(),
+                        exception
+                );
+                throw exception;
+            }
+
+            var usage = response.getMetadata().getUsage();
+
+            log.info(
+                    "event=model_call_finished runId={} chatId={} round={} " +
+                            "durationMs={} promptTokens={} completionTokens={} " +
+                            "totalTokens={} hasToolCalls={}",
+                    runId,
+                    chatId,
+                    round,
+                    elapsedMs(modelStarted),
+                    usage.getPromptTokens(),
+                    usage.getCompletionTokens(),
+                    usage.getTotalTokens(),
+                    response.hasToolCalls()
+            );
+
+            // 模型已经给出最终答案
+            if (!response.hasToolCalls()) {
+                String answer = response.getResult().getOutput().getText();
+
+                log.info(
+                        "event=tool_loop_finished runId={} chatId={} rounds={} " +
+                                "durationMs={} answerChars={}",
+                        runId,
+                        chatId,
+                        round,
+                        elapsedMs(runStarted),
+                        answer == null ? 0 : answer.length()
+                );
+
+                return answer;
+            }
+
+            if (round == MAX_TOOL_ROUNDS) {
+                log.error(
+                        "event=tool_loop_limit_exceeded runId={} chatId={} maxRounds={}",
+                        runId, chatId, MAX_TOOL_ROUNDS
+                );
+                throw new IllegalStateException("工具调用轮数超过限制");
+            }
+
+            AssistantMessage assistantMessage = response.getResults()
+                    .stream()
+                    .map(result -> result.getOutput())
+                    .filter(AssistantMessage::hasToolCalls)
+                    .findFirst()
+                    .orElseThrow();
+
+            for (AssistantMessage.ToolCall call : assistantMessage.getToolCalls()) {
+                log.info(
+                        "event=tool_requested runId={} chatId={} round={} " +
+                                "toolCallId={} tool={} argumentChars={}",
+                        runId,
+                        chatId,
+                        round,
+                        call.id(),
+                        call.name(),
+                        call.arguments() == null ? 0 : call.arguments().length()
+                );
+
+                // 只建议在本地调试时记录，并且必须脱敏、截断
+                log.debug(
+                        "event=tool_arguments runId={} toolCallId={} arguments={}",
+                        runId,
+                        call.id(),
+                        safeForLog(call.arguments())
+                );
+            }
+
+            long toolsStarted = System.nanoTime();
+            ToolExecutionResult executionResult;
+
+            try {
+                executionResult = toolCallingManager.executeToolCalls(prompt, response);
+            }
+            catch (RuntimeException exception) {
+                log.error(
+                        "event=tool_batch_failed runId={} chatId={} round={} " +
+                                "durationMs={} errorType={}",
+                        runId,
+                        chatId,
+                        round,
+                        elapsedMs(toolsStarted),
+                        exception.getClass().getSimpleName(),
+                        exception
+                );
+                throw exception;
+            }
+
+            List<Message> history = executionResult.conversationHistory();
+            Message lastMessage = history.get(history.size() - 1);
+
+            if (!(lastMessage instanceof ToolResponseMessage toolResponseMessage)) {
+                throw new IllegalStateException("工具执行结果中缺少 ToolResponseMessage");
+            }
+
+            for (ToolResponseMessage.ToolResponse toolResponse
+                    : toolResponseMessage.getResponses()) {
+                log.info(
+                        "event=tool_result runId={} chatId={} round={} " +
+                                "toolCallId={} tool={} resultChars={}",
+                        runId,
+                        chatId,
+                        round,
+                        toolResponse.id(),
+                        toolResponse.name(),
+                        toolResponse.responseData() == null
+                                ? 0
+                                : toolResponse.responseData().length()
+                );
+
+                log.debug(
+                        "event=tool_result_content runId={} toolCallId={} result={}",
+                        runId,
+                        toolResponse.id(),
+                        safeForLog(toolResponse.responseData())
+                );
+            }
+
+            log.info(
+                    "event=tool_batch_finished runId={} chatId={} round={} " +
+                            "durationMs={} toolCount={} returnDirect={}",
+                    runId,
+                    chatId,
+                    round,
+                    elapsedMs(toolsStarted),
+                    toolResponseMessage.getResponses().size(),
+                    executionResult.returnDirect()
+            );
+
+            // 工具被声明为 returnDirect=true 时，不需要再请求模型
+            if (executionResult.returnDirect()) {
+                return toolResponseMessage.getResponses()
+                        .stream()
+                        .map(ToolResponseMessage.ToolResponse::responseData)
+                        .collect(Collectors.joining(System.lineSeparator()));
+            }
+
+            // 必须传完整 history，不能只传工具返回字符串
+            prompt = new Prompt(history, options);
+        }
+
+        throw new IllegalStateException("工具调用流程异常结束");
+    }
+
+    private static long elapsedMs(long started) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+    }
+
+    private static String safeForLog(String value) {
+        if (value == null) {
+            return "";
+        }
+
+        // 实际项目中还应对 apiKey、token、password、手机号等字段脱敏
+        String normalized = value.replaceAll("[\\r\\n]+", " ");
+
+        return normalized.length() <= 1000
+                ? normalized
+                : normalized.substring(0, 1000) + "...";
+    }
 }
