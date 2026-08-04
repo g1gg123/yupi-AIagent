@@ -168,4 +168,20 @@ class LoveAppTest {
         String answer = loveApp.doChatWithTools(message, chatId);
         Assertions.assertNotNull(answer);
     }
+
+    //测试MCP
+    @Test
+    void doChatWithMcp() {
+        String chatId = UUID.randomUUID().toString();
+        
+        // String message = "我的另一半居住在上海静安区，请帮我找到 5 公里内合适的约会地点";
+        // String answer =  loveApp.doChatWithMcp(message, chatId);
+        // Assertions.assertNotNull(answer);
+
+        //测试图片搜索的mcp
+        String message = "调用mcp工具，帮我寻找浪漫的图片";
+        String answer =  loveApp.doChatWithMcp(message, chatId);
+        Assertions.assertNotNull(answer);
+    }
+
 }

@@ -18,6 +18,7 @@ import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,8 +44,8 @@ public class LoveApp {
 
     private final static String SYSTEM_PROMPT=SystemPrompt.SYSTEM_PROMPT;
 
-    @jakarta.annotation.Resource(name = "PgVectorVectorStore")
-    private VectorStore pgVectorStore;
+//    @jakarta.annotation.Resource(name = "PgVectorVectorStore")
+//    private VectorStore pgVectorStore;
 
     //prompttemplate模板
     private final Resource systemPromptResource;
@@ -104,7 +105,7 @@ public class LoveApp {
      * @param chatId
      * @return
      */
-    public String doChat(
+    public String doChat( 
         String message,
         String chatId,
         String userName) {
@@ -458,4 +459,27 @@ public class LoveApp {
                 ? normalized
                 : normalized.substring(0, 1000) + "...";
     }
+
+
+    //调用MCP服务
+    @jakarta.annotation.Resource
+    private ToolCallbackProvider toolCallbackProvider;
+
+    public String doChatWithMcp(String message, String chatId) {
+        ChatResponse response = chatClient
+                .prompt()
+                .user(message)
+                .advisors(spec -> spec.param(CHAT_MEMORY_CONVERSATION_ID_KEY, chatId)
+                        .param(CHAT_MEMORY_RETRIEVE_SIZE_KEY, 10))
+                
+                .advisors(new MyLoggerAdvisor())
+                .tools(toolCallbackProvider)
+                .call()
+                .chatResponse();
+        String content = response.getResult().getOutput().getText();
+        log.info("content: {}", content);
+        return content;
+    }
+
+    
 }

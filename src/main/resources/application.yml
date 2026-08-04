@@ -7,9 +7,13 @@ spring:
     vectorstore:
       pgvector:
         index-type: HNSW
-        # dimensions: 1536
         distance-type: COSINE_DISTANCE
-        max-document-batch-size: 10000 
+        max-document-batch-size: 10000
+
+    mcp:
+      client:
+        stdio:
+          servers-configuration: classpath:mcp-servers.json
 
 server:
   port: 8123
@@ -38,4 +42,5 @@ app:
   rag:
     cloud:
       index-name: 恋爱大师-开启meita版
- 
+    pgvector:
+      enabled: false

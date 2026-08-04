@@ -11,12 +11,17 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
-
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import jakarta.annotation.Resource;
 
 import java.util.List;
 
 @Configuration
+@ConditionalOnProperty(
+        prefix = "app.rag.pgvector",
+        name = "enabled",
+        havingValue = "true"
+)
 public class PgVectorVectorStoreConfig {
 
     @Resource
