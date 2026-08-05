@@ -3,7 +3,7 @@ application-local.yml
 LEARN/
 tmp
 mcp-servers.json
-
+node_modules
 
 HELP.md
 target/

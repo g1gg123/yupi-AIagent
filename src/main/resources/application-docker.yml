@@ -1,0 +1,20 @@
+spring:
+  # PGVector is disabled by app.rag.pgvector.enabled=false in application.yml,
+  # so a database is not required by the container profile.
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+  ai:
+    dashscope:
+      api-key: ${DASHSCOPE_API_KEY}
+    mcp:
+      client:
+        enabled: false
+
+github:
+  reader:
+    token: ${GITHUB_READER_TOKEN}
+    repository: ${GITHUB_READER_REPOSITORY}
+
+search-api:
+  api-key: ${SEARCH_API_KEY:}

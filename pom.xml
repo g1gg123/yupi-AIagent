@@ -191,4 +191,25 @@
             </snapshots>
         </repository>
     </repositories>
+
+    <profiles>
+        <!--
+          Runtime-container packaging must not copy ignored local credentials into
+          the executable JAR. Use this profile before building the Docker image.
+        -->
+        <profile>
+            <id>docker</id>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/main/resources</directory>
+                        <excludes>
+                            <exclude>application-local.yml</exclude>
+                            <exclude>mcp-servers.json</exclude>
+                        </excludes>
+                    </resource>
+                </resources>
+            </build>
+        </profile>
+    </profiles>
 </project>

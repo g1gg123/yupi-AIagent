@@ -1,0 +1,4 @@
+# Runtime packaging only needs the already-built application artifact.
+**
+!Dockerfile
+!target/yu-ai-agent-0.0.1-SNAPSHOT.jar
