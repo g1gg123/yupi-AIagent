@@ -7,6 +7,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.memory.ChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -72,23 +73,23 @@ public class LoveApp {
      */
     public LoveApp(@Qualifier("dashScopeChatModel") ChatModel dashScopeChatModel,
                    @Value("classpath:/prompts/love-system.st")Resource systemPromptResource,
-                   @Value("classpath:/prompts/love-user.st")Resource userPromptResource){
-
-        this.chatModel = dashScopeChatModel;
-        String fileDir=System.getProperty("user.dir")+"/tmp/chat-memory";
+                   @Value("classpath:/prompts/love-user.st")Resource userPromptResource,
+                   ChatMemoryRepository chatMemoryRepository){
         
+        // String fileDir=System.getProperty("user.dir")+"/tmp/chat-memory";
+        this.chatModel = dashScopeChatModel;
         this.systemPromptResource=systemPromptResource;
         this.userPromptResource=userPromptResource;
 
-        //自定义的chatmemory
+        //基于mysql的chatMemory
         ChatMemory chatMemory = MessageWindowChatMemory.builder()
-                .chatMemoryRepository(new FileBasedChatMemory(fileDir))
+                .chatMemoryRepository(chatMemoryRepository)
                 .maxMessages(10)
                 .build();
 
         //基于内存的对话记忆
         //ChatMemory chatMemory=new InMemoryChatMemory();
-        chatClient=ChatClient.builder(dashScopeChatModel)
+        this.chatClient=ChatClient.builder(dashScopeChatModel)
                                 .defaultSystem(SYSTEM_PROMPT)
                                 .defaultAdvisors(
                                         MessageChatMemoryAdvisor.builder(chatMemory).build(),
@@ -96,7 +97,6 @@ public class LoveApp {
                                         new MyLoggerAdvisor(),
                                         //自定义的违规词检测Advisor
                                         new IllegalWordAdvisor()
-
                                         //自定义的RE2 Advisor
                                         //new ReReadingAdvisor()
                                 )
