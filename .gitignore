@@ -4,6 +4,7 @@ LEARN/
 tmp
 mcp-servers.json
 node_modules
+docs
 
 HELP.md
 target/
