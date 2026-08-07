@@ -23,6 +23,8 @@ import cn.hutool.core.lang.UUID;
  */
 @Configuration
 public class RedisKnowledgeBaseInitializer {
+    //限制每批最多10条
+    private static final int EMBEDDING_BATCH_SIZE = 10;
     @Bean
     @ConditionalOnProperty(
             prefix = "app.rag.redis",
@@ -38,7 +40,11 @@ public class RedisKnowledgeBaseInitializer {
             public void run(ApplicationArguments args) {
                 List<Document> sourceDocuments = documentLoader.loadMarkdowns();
                 List<Document> documentsWithStableIds = stableIds(sourceDocuments);
-                redisVectorStore.add(documentsWithStableIds);
+                for(int start=0;start<=documentsWithStableIds.size();start+=EMBEDDING_BATCH_SIZE){
+                        int end=Math.min(start+EMBEDDING_BATCH_SIZE,documentsWithStableIds.size());
+                        List<Document> batch=List.copyOf(documentsWithStableIds.subList(start, end));
+                        redisVectorStore.add(batch);
+                }
             }
         };
     }
