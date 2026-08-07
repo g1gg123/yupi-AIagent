@@ -3,7 +3,7 @@ package com.yupi.yuaiagent.rag;
 import java.util.List;
 
 import org.springframework.ai.document.Document;
-import org.springframework.ai.transformer.KeywordMetadataEnricher;
+import org.springframework.ai.model.transformer.KeywordMetadataEnricher;
 import org.springframework.stereotype.Component;
 
 import org.springframework.ai.chat.model.ChatModel;

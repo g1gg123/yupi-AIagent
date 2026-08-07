@@ -5,7 +5,7 @@ import com.esotericsoftware.kryo.KryoException;
 import com.esotericsoftware.kryo.io.Input;
 import com.esotericsoftware.kryo.io.Output;
 import org.objenesis.strategy.StdInstantiatorStrategy;
-import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.memory.ChatMemoryRepository;
 import org.springframework.ai.chat.messages.Message;
 
 import java.io.File;
@@ -13,9 +13,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
-public class FileBasedChatMemory implements ChatMemory {
+public class FileBasedChatMemory implements ChatMemoryRepository {
+    private static final String FILE_EXTENSION = ".kryo";
+
     private final String BASE_DIR;
 
     /**
@@ -40,28 +43,35 @@ public class FileBasedChatMemory implements ChatMemory {
     }
 
     @Override
-    public void add(String conversationId, Message message) {
-        add(conversationId, List.of(message));
-    }
-
-    @Override
-    public void add(String conversationId, List<Message> messages) {
-        // 先读出历史消息再追加写入，否则每次都会覆盖掉之前的记忆
-        List<Message> allMessages = new ArrayList<>(getOrCreateConversation(conversationId));
-        allMessages.addAll(messages);
-        saveConversation(conversationId, allMessages);
-    }
-
-    @Override
-    public List<Message> get(String conversationId, int lastN) {
-        List<Message> messageList=getOrCreateConversation(conversationId);
-        return messageList.stream()
-                .skip(Math.max(0,messageList.size()-lastN))
+    public List<String> findConversationIds() {
+        File[] files = new File(BASE_DIR)
+                .listFiles((dir, name) -> name.endsWith(FILE_EXTENSION));
+        if (files == null) {
+            return List.of();
+        }
+        return Arrays.stream(files)
+                .map(File::getName)
+                .map(name -> name.substring(0, name.length() - FILE_EXTENSION.length()))
+                .sorted()
                 .toList();
     }
 
     @Override
-    public void clear(String conversationId) {
+    public List<Message> findByConversationId(String conversationId) {
+        return getOrCreateConversation(conversationId);
+    }
+
+    @Override
+    public void saveAll(String conversationId, List<Message> messages) {
+        // 现有文件必须先验证可读，避免把旧格式或损坏的历史静默覆盖掉。
+        if (getConversationFile(conversationId).exists()) {
+            getOrCreateConversation(conversationId);
+        }
+        saveConversation(conversationId, new ArrayList<>(messages));
+    }
+
+    @Override
+    public void deleteByConversationId(String conversationId) {
         File file = getConversationFile(conversationId);
         if (file.exists()) {
             file.delete();
@@ -73,16 +83,20 @@ public class FileBasedChatMemory implements ChatMemory {
      * @param conversationId
      * @return
      */
+    @SuppressWarnings("unchecked")
     private List<Message> getOrCreateConversation(String conversationId) {
         File file = getConversationFile(conversationId);
         List<Message> messages = new ArrayList<>();
         if (file.exists()) {
             try (Input input = new Input(new FileInputStream(file))) {
-                messages = createKryo().readObject(input, ArrayList.class);
+                messages = (List<Message>) createKryo().readObject(input, ArrayList.class);
             }
             catch (IOException | KryoException e){
-                // 旧格式文件（裸类 ID）无法恢复，按空会话处理，下次写入会覆盖为新格式
-                e.printStackTrace();
+                throw new IllegalStateException(
+                        "无法读取对话记忆文件，已停止写入以避免覆盖历史数据: "
+                                + file.getAbsolutePath(),
+                        e
+                );
             }
         }
         return messages;
@@ -103,6 +117,6 @@ public class FileBasedChatMemory implements ChatMemory {
     }
 
     private File getConversationFile(String conversationId) {
-        return new File(BASE_DIR, conversationId + ".kryo");
+        return new File(BASE_DIR, conversationId + FILE_EXTENSION);
     }
 }

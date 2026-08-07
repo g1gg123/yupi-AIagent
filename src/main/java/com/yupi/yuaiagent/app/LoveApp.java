@@ -3,11 +3,11 @@ package com.yupi.yuaiagent.app;
 import com.yupi.yuaiagent.advisor.IllegalWordAdvisor;
 import com.yupi.yuaiagent.advisor.MyLoggerAdvisor;
 import com.yupi.yuaiagent.chatmemory.FileBasedChatMemory;
-import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -16,6 +16,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -35,8 +36,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static org.springframework.ai.chat.client.advisor.AbstractChatMemoryAdvisor.CHAT_MEMORY_CONVERSATION_ID_KEY;
-import static org.springframework.ai.chat.client.advisor.AbstractChatMemoryAdvisor.CHAT_MEMORY_RETRIEVE_SIZE_KEY;
+import static org.springframework.ai.chat.memory.ChatMemory.CONVERSATION_ID;
 
 @Component  
 @Slf4j
@@ -70,7 +70,7 @@ public class LoveApp {
      * 初始化AI客户端
      * @param dashScopeChatModel
      */
-    public LoveApp(@Qualifier("dashscopeChatModel") ChatModel dashScopeChatModel,
+    public LoveApp(@Qualifier("dashScopeChatModel") ChatModel dashScopeChatModel,
                    @Value("classpath:/prompts/love-system.st")Resource systemPromptResource,
                    @Value("classpath:/prompts/love-user.st")Resource userPromptResource){
 
@@ -81,14 +81,17 @@ public class LoveApp {
         this.userPromptResource=userPromptResource;
 
         //自定义的chatmemory
-        ChatMemory chatMemory=new FileBasedChatMemory(fileDir);
+        ChatMemory chatMemory = MessageWindowChatMemory.builder()
+                .chatMemoryRepository(new FileBasedChatMemory(fileDir))
+                .maxMessages(10)
+                .build();
 
         //基于内存的对话记忆
         //ChatMemory chatMemory=new InMemoryChatMemory();
         chatClient=ChatClient.builder(dashScopeChatModel)
                                 .defaultSystem(SYSTEM_PROMPT)
                                 .defaultAdvisors(
-                                        new MessageChatMemoryAdvisor(chatMemory),
+                                        MessageChatMemoryAdvisor.builder(chatMemory).build(),
                                         //自定义的日志advisor
                                         new MyLoggerAdvisor(),
                                         //自定义的违规词检测Advisor
@@ -138,12 +141,8 @@ public class LoveApp {
             .user(userPrompt)
             .advisors(spec -> spec
                     .param(
-                            CHAT_MEMORY_CONVERSATION_ID_KEY,
+                            CONVERSATION_ID,
                             chatId
-                    )
-                    .param(
-                            CHAT_MEMORY_RETRIEVE_SIZE_KEY,
-                            10
                     ))
             .call()
             .chatResponse();
@@ -169,8 +168,7 @@ public class LoveApp {
                 .prompt()
                 .system(SYSTEM_PROMPT+"每次对话后生成恋爱结果，标题为{用户名}的恋爱报告，内容为建议列表")
                 .user(message)
-                .advisors(spec -> spec.param(CHAT_MEMORY_CONVERSATION_ID_KEY, chatId)
-                        .param(CHAT_MEMORY_RETRIEVE_SIZE_KEY, 10))
+                .advisors(spec -> spec.param(CONVERSATION_ID, chatId))
                 .call()
                 .entity(LoveReport.class);
         log.info("loveReport: {}",loveReport);
@@ -188,8 +186,7 @@ public class LoveApp {
                                 .prompt()
                                 .user(message)
                                 .advisors(
-                                        spec->spec.param(CHAT_MEMORY_CONVERSATION_ID_KEY,chatId)
-                                        .param(CHAT_MEMORY_RETRIEVE_SIZE_KEY,10)
+                                        spec->spec.param(CONVERSATION_ID,chatId)
                                 )
                                 .advisors(new MyLoggerAdvisor())
                                 //结合rag回答
@@ -219,8 +216,7 @@ public class LoveApp {
                 .prompt()
                 .user(message)
                 .advisors(spec -> spec
-                        .param(CHAT_MEMORY_CONVERSATION_ID_KEY, chatId)
-                        .param(CHAT_MEMORY_RETRIEVE_SIZE_KEY, 10))
+                        .param(CONVERSATION_ID, chatId))
                 .advisors(new MyLoggerAdvisor())
                 .advisors(loveAppRagCloudAdvisor)
                 .call()
@@ -256,10 +252,9 @@ public class LoveApp {
         ChatResponse response = chatClient
                 .prompt()
                 .user(message)
-                .advisors(spec -> spec.param(CHAT_MEMORY_CONVERSATION_ID_KEY, chatId)
-                        .param(CHAT_MEMORY_RETRIEVE_SIZE_KEY, 10))
+                .advisors(spec -> spec.param(CONVERSATION_ID, chatId))
                 .advisors(new MyLoggerAdvisor())
-                .tools(allTools)
+                .toolCallbacks(allTools)
                 .call()
                 .chatResponse();
         String content = response.getResult().getOutput().getText();
@@ -275,9 +270,9 @@ public class LoveApp {
      */
     public String doChatWithToolsManually(String message, String chatId) {
         String runId = UUID.randomUUID().toString();
-        DashScopeChatOptions options = DashScopeChatOptions.builder()
-                .withFunctionCallbacks(List.of(allTools))
-                .withProxyToolCalls(true)
+        ToolCallingChatOptions options = ToolCallingChatOptions.builder()
+                .toolCallbacks(List.of(allTools))
+                .internalToolExecutionEnabled(false)
                 .build();
 
         Prompt prompt = new Prompt(message, options);
@@ -470,11 +465,10 @@ public class LoveApp {
         ChatResponse response = chatClient
                 .prompt()
                 .user(message)
-                .advisors(spec -> spec.param(CHAT_MEMORY_CONVERSATION_ID_KEY, chatId)
-                        .param(CHAT_MEMORY_RETRIEVE_SIZE_KEY, 10))
+                .advisors(spec -> spec.param(CONVERSATION_ID, chatId))
                 
                 .advisors(new MyLoggerAdvisor())
-                .tools(toolCallbackProvider)
+                .toolCallbacks(toolCallbackProvider)
                 .call()
                 .chatResponse();
         String content = response.getResult().getOutput().getText();
@@ -492,8 +486,7 @@ public class LoveApp {
         return chatClient
                 .prompt()
                 .user(message)
-                .advisors(spec -> spec.param(CHAT_MEMORY_CONVERSATION_ID_KEY, chatId)
-                        .param(CHAT_MEMORY_RETRIEVE_SIZE_KEY, 10))
+                .advisors(spec -> spec.param(CONVERSATION_ID, chatId))
                 .stream()
                 .content();
                 

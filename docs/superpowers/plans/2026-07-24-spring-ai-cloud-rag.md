@@ -1,5 +1,7 @@
 # Spring AI Cloud RAG Implementation Plan
 
+> 历史说明：本文记录的是最初基于 Spring AI M6 的实施过程，代码示例不再代表当前 API。项目现已迁移到 Spring AI 1.1.2、Spring AI Alibaba 1.1.2.0 兼容线；请以 `src/main` 和 `src/test` 中的实现为准。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add an opt-in cloud RAG path backed by the Alibaba Cloud Bailian knowledge base `恋爱大师-开启meita版` while preserving the existing local `SimpleVectorStore` RAG path.
@@ -519,4 +521,3 @@ present, and all user-owned pre-existing changes remain preserved.
 Report that offline tests passed only if Step 2 exits with code 0. Report the real Bailian
 integration test as **not run** unless the user separately authorizes the external request.
 Include the exact opt-in command and the required property/key configuration in the handoff.
-

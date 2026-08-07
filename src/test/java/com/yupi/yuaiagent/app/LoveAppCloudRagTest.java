@@ -1,10 +1,10 @@
 package com.yupi.yuaiagent.app;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.client.advisor.api.AdvisedRequest;
-import org.springframework.ai.chat.client.advisor.api.AdvisedResponse;
-import org.springframework.ai.chat.client.advisor.api.CallAroundAdvisor;
-import org.springframework.ai.chat.client.advisor.api.CallAroundAdvisorChain;
+import org.springframework.ai.chat.client.ChatClientRequest;
+import org.springframework.ai.chat.client.ChatClientResponse;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -57,14 +57,14 @@ class LoveAppCloudRagTest {
         }
     }
 
-    private CallAroundAdvisor trackingAdvisor(AtomicBoolean called) {
-        return new CallAroundAdvisor() {
+    private CallAdvisor trackingAdvisor(AtomicBoolean called) {
+        return new CallAdvisor() {
             @Override
-            public AdvisedResponse aroundCall(
-                    AdvisedRequest advisedRequest,
-                    CallAroundAdvisorChain chain) {
+            public ChatClientResponse adviseCall(
+                    ChatClientRequest request,
+                    CallAdvisorChain chain) {
                 called.set(true);
-                return chain.nextAroundCall(advisedRequest);
+                return chain.nextCall(request);
             }
 
             @Override

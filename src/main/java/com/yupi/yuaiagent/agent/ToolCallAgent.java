@@ -11,10 +11,10 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.ToolCallback;
 
-import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.yupi.yuaiagent.agent.model.AgentState;
 
 import cn.hutool.core.collection.CollUtil;
@@ -66,8 +66,9 @@ public class ToolCallAgent extends ReActAgent {
         this.availableTools = availableTools;
         this.toolCallingManager = ToolCallingManager.builder().build();
 
-        this.chatOptions = DashScopeChatOptions.builder()
-                .withProxyToolCalls(true)
+        this.chatOptions = ToolCallingChatOptions.builder()
+                .toolCallbacks(List.of(availableTools))
+                .internalToolExecutionEnabled(false)
                 .build();
     }
 
@@ -88,7 +89,6 @@ public class ToolCallAgent extends ReActAgent {
         try {
             ChatResponse chatResponse = getChatClient().prompt(prompt)
                     .system(getSystemPrompt())
-                    .tools(availableTools)
                     .call()
                     .chatResponse();
 

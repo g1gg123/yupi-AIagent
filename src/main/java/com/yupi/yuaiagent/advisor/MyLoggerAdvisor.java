@@ -1,12 +1,17 @@
 package com.yupi.yuaiagent.advisor;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.advisor.api.*;
-import org.springframework.ai.chat.model.MessageAggregator;
+import org.springframework.ai.chat.client.ChatClientMessageAggregator;
+import org.springframework.ai.chat.client.ChatClientRequest;
+import org.springframework.ai.chat.client.ChatClientResponse;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
+import org.springframework.ai.chat.client.advisor.api.StreamAdvisor;
+import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import reactor.core.publisher.Flux;
 
 @Slf4j
-public class MyLoggerAdvisor implements CallAroundAdvisor, StreamAroundAdvisor {
+public class MyLoggerAdvisor implements CallAdvisor, StreamAdvisor {
 
     @Override
     public String getName(){
@@ -18,26 +23,30 @@ public class MyLoggerAdvisor implements CallAroundAdvisor, StreamAroundAdvisor {
         return 0;
     }
 
-    private AdvisedRequest before(AdvisedRequest request) {
-        log.info("AI request: {}", request.userText());
+    private ChatClientRequest before(ChatClientRequest request) {
+        log.info("AI request: {}", request.prompt().getUserMessage().getText());
         return request;
     }
 
-    private void observeAfter(AdvisedResponse response) {
-        log.info("AI response: {}", response.response().getResult().getOutput().getText());
+    private void observeAfter(ChatClientResponse response) {
+        if (response.chatResponse() != null && response.chatResponse().getResult() != null) {
+            log.info("AI response: {}", response.chatResponse().getResult().getOutput().getText());
+        }
     }
 
     @Override
-    public AdvisedResponse aroundCall(AdvisedRequest advisedRequest, CallAroundAdvisorChain chain) {
-        advisedRequest = before(advisedRequest);
-        AdvisedResponse advisedResponse=chain.nextAroundCall(advisedRequest);
-        observeAfter(advisedResponse);
-        return advisedResponse;
+    public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+        ChatClientRequest updatedRequest = before(request);
+        ChatClientResponse response = chain.nextCall(updatedRequest);
+        observeAfter(response);
+        return response;
     }
+
     @Override
-    public Flux<AdvisedResponse> aroundStream(AdvisedRequest advisedRequest, StreamAroundAdvisorChain chain) {
-        advisedRequest = before(advisedRequest);
-        Flux<AdvisedResponse> advisedResponses = chain.nextAroundStream(advisedRequest);
-        return (new MessageAggregator()).aggregateAdvisedResponse(advisedResponses, this::observeAfter);
+    public Flux<ChatClientResponse> adviseStream(ChatClientRequest request, StreamAdvisorChain chain) {
+        ChatClientRequest updatedRequest = before(request);
+        Flux<ChatClientResponse> responses = chain.nextStream(updatedRequest);
+        return new ChatClientMessageAggregator()
+                .aggregateChatClientResponse(responses, this::observeAfter);
     }
 }
