@@ -33,6 +33,15 @@
             步骤 {{ m.stepNo }}
           </span>
           <span>{{ m.content }}</span>
+          <div v-if="m.images?.length" class="image-preview-list in-message">
+            <img
+              v-for="(img, idx) in m.images"
+              :key="idx"
+              :src="img.preview"
+              class="image-preview"
+              alt="attached image"
+            />
+          </div>
           <span v-if="m.streaming" class="cursor">▍</span>
         </div>
       </div>
@@ -40,24 +49,62 @@
 
     <!-- 输入框 -->
     <footer class="composer">
-      <textarea
-        ref="inputEl"
-        v-model="draft"
-        rows="1"
-        :placeholder="placeholder"
-        @keydown.enter.exact.prevent="submit"
-      ></textarea>
-      <button
-        v-if="!streaming"
-        type="button"
-        class="send"
-        :style="{ background: accent }"
-        :disabled="!draft.trim()"
-        @click="submit"
-      >
-        发送
-      </button>
-      <button v-else type="button" class="send stop" @click="stop">停止</button>
+      <div class="composer-main">
+        <div v-if="imageMode" class="image-tools">
+          <button
+            type="button"
+            class="icon-btn"
+            title="上传图片"
+            @click="fileInput.click()"
+          >
+            📎
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            title="图片 URL"
+            @click="addUrlImage"
+          >
+            🔗
+          </button>
+          <input
+            ref="fileInput"
+            type="file"
+            accept="image/*"
+            multiple
+            style="display: none"
+            @change="onFileChange"
+          />
+        </div>
+        <textarea
+          ref="inputEl"
+          v-model="draft"
+          rows="1"
+          :placeholder="placeholder"
+          @keydown.enter.exact.prevent="submit"
+        ></textarea>
+        <button
+          v-if="!streaming"
+          type="button"
+          class="send"
+          :style="{ background: accent }"
+          :disabled="imageMode ? (!draft.trim() && !attachedImages.length) : !draft.trim()"
+          @click="submit"
+        >
+          发送
+        </button>
+        <button v-else type="button" class="send stop" @click="stop">停止</button>
+      </div>
+      <div v-if="imageMode && attachedImages.length" class="image-preview-list">
+        <div
+          v-for="(img, idx) in attachedImages"
+          :key="idx"
+          class="image-preview"
+        >
+          <img :src="img.preview" alt="preview" />
+          <button type="button" class="remove-btn" @click="removeImage(idx)">×</button>
+        </div>
+      </div>
     </footer>
   </div>
 </template>
@@ -81,8 +128,11 @@ const props = defineProps({
   /**
    * 发起一次流式对话。
    * (message: string, handlers: { onToken, onDone, onError }) => abortFn
+   * 启用 imageMode 时签名为 (message, images, handlers) => abortFn
    */
   start: { type: Function, required: true },
+  /** 是否启用图片上传/URL 输入的多模态模式 */
+  imageMode: { type: Boolean, default: false },
 })
 
 const router = useRouter()
@@ -91,6 +141,8 @@ const draft = ref('')
 const streaming = ref(false)
 const listEl = ref(null)
 const inputEl = ref(null)
+const fileInput = ref(null)
+const attachedImages = ref([])
 
 let seq = 0
 let abortCurrent = null
@@ -108,11 +160,64 @@ function scrollToBottom() {
   })
 }
 
+function onFileChange(e) {
+  const files = e.target.files
+  if (!files) return
+  for (const file of files) {
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      const full = ev.target.result || ''
+      const base64 = full.split(',')[1] || ''
+      attachedImages.value.push({
+        type: 'base64',
+        content: base64,
+        mimeType: file.type || 'image/jpeg',
+      })
+    }
+    reader.readAsDataURL(file)
+  }
+  e.target.value = ''
+}
+
+function addUrlImage() {
+  const url = window.prompt('请输入图片 URL：')
+  if (!url || !url.trim()) return
+  attachedImages.value.push({
+    type: 'url',
+    content: url.trim(),
+    mimeType: 'image/jpeg',
+  })
+}
+
+function removeImage(idx) {
+  attachedImages.value.splice(idx, 1)
+}
+
 function submit() {
   const text = draft.value.trim()
-  if (!text || streaming.value) return
+  if (props.imageMode) {
+    if ((!text && !attachedImages.value.length) || streaming.value) return
+  } else {
+    if (!text || streaming.value) return
+  }
 
-  messages.value.push({ id: ++seq, role: 'user', content: text, stepNo: 0 })
+  const userImages = attachedImages.value.map((img) => ({
+    ...img,
+    preview: img.type === 'base64'
+      ? `data:${img.mimeType || 'image/jpeg'};base64,${img.content}`
+      : img.content,
+  }))
+  messages.value.push({
+    id: ++seq,
+    role: 'user',
+    content: text,
+    stepNo: 0,
+    images: userImages,
+  })
+  const imagesToSend = props.imageMode
+    ? attachedImages.value.map(({ type, content, mimeType }) => ({ type, content, mimeType }))
+    : []
+  attachedImages.value = []
   draft.value = ''
   streaming.value = true
 
@@ -198,7 +303,7 @@ function submit() {
     typeTimer = null
   }
 
-  abortCurrent = props.start(text, {
+  const handlers = {
     onToken(token) {
       if (isSteps) {
         // 新步骤到来：上一步立即补完定型，另起一个气泡
@@ -215,7 +320,11 @@ function submit() {
       hasError = err?.message || '请求失败，请确认后端服务已启动'
       streamEnded = true
     },
-  })
+  }
+
+  abortCurrent = props.imageMode
+    ? props.start(text, imagesToSend, handlers)
+    : props.start(text, handlers)
 }
 
 function stop() {
@@ -404,13 +513,19 @@ onBeforeUnmount(stop)
 /* 输入区 */
 .composer {
   display: flex;
+  flex-direction: column;
   gap: 10px;
   padding: 14px 20px 18px;
   border-top: 1px solid var(--line);
   background: #fff;
 }
 
-.composer textarea {
+.composer-main {
+  display: flex;
+  gap: 10px;
+}
+
+.composer-main textarea {
   flex: 1;
   resize: none;
   border: 1px solid var(--line);
@@ -423,7 +538,7 @@ onBeforeUnmount(stop)
   background: var(--paper);
 }
 
-.composer textarea:focus {
+.composer-main textarea:focus {
   border-color: var(--ink-soft);
   background: #fff;
 }
@@ -445,4 +560,66 @@ onBeforeUnmount(stop)
 .send.stop {
   background: var(--ink);
 }
+
+.image-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  border-color: var(--accent);
+}
+
+.image-preview-list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.image-preview {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  flex: none;
+}
+
+.image-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.in-message {
+  margin-top: 8px;
+}
+
+.remove-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
 </style>
+
