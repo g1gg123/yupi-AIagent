@@ -9,6 +9,8 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.yupi.yuaiagent.agent.guard.LoopGuard;
+import com.yupi.yuaiagent.agent.guard.LoopSignal;
 import com.yupi.yuaiagent.agent.model.AgentState;
 import cn.hutool.core.util.StrUtil;
 import lombok.Data;
@@ -44,6 +46,11 @@ public abstract class BaseAgent {
     //Memory记忆
     private List<Message> messageList=new ArrayList<>();
 
+    //循环检测参数
+    private final LoopGuard loopGuard=new LoopGuard(2,12);
+    private int loopRecoveryCount=0;
+    private int maxLoopRecoveries=3;
+
     /**
      * 运行代理
      * @param userPrompt
@@ -70,6 +77,7 @@ public abstract class BaseAgent {
                 log.info("Executing step " + stepNumber + "/" + maxSteps);  
                 //单步执行的结果
                 String stepResult = step();  
+                checkAndHandleLoop();
                 String result = "Step " + stepNumber + ": " + stepResult;  
                 results.add(result);  
             }  
@@ -131,6 +139,7 @@ public abstract class BaseAgent {
 
 
                         String stepResult = step();
+                        checkAndHandleLoop();
                         String result = "Step " + stepNumber + ": " + stepResult;
 
 
@@ -179,4 +188,40 @@ public abstract class BaseAgent {
         return emitter;
     }
 
+    protected void checkAndHandleLoop(){
+        loopGuard.detect(getMessageList()).ifPresent(this::recoverFromLoop);
+    }
+
+    protected void recoverFromLoop(LoopSignal signal){
+        loopRecoveryCount++;
+        if (loopRecoveryCount == 1) {
+            prependNextStepPrompt("""
+                    检测到重复行为。停止沿用上一条路径。
+                    请列出已经掌握的新信息、上一策略失败的原因，
+                    然后选择一种实质不同的工具或推理方法。
+                    """);
+            return;
+        }
+
+        if (loopRecoveryCount == 2) {
+            prependNextStepPrompt("""
+                    第二次检测到重复行为。请放弃当前子目标，
+                    回到用户最终目标重新制定剩余步骤；
+                    不得再次执行相同的工具名称和参数组合。
+                    """);
+            return;
+        }
+
+        if (loopRecoveryCount >= maxLoopRecoveries) {
+            setState(AgentState.FINISHED);
+            log.warn("Agent terminated after {} loop recoveries. Last signal: {}",
+                    loopRecoveryCount, signal);
+        }
+    }
+
+    private void prependNextStepPrompt(String prompt) {
+        String oldPrompt = getNextStepPrompt();
+        setNextStepPrompt(prompt.strip() + "\n"
+                + (oldPrompt == null ? "" : oldPrompt));
+    }
 }
