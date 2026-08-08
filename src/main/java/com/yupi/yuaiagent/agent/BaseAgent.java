@@ -12,6 +12,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.yupi.yuaiagent.agent.guard.LoopGuard;
 import com.yupi.yuaiagent.agent.guard.LoopSignal;
 import com.yupi.yuaiagent.agent.model.AgentState;
+import com.yupi.yuaiagent.interaction.HumanInputContext;
 import cn.hutool.core.util.StrUtil;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -114,6 +115,7 @@ public abstract class BaseAgent {
 
 
         CompletableFuture.runAsync(() -> {
+            HumanInputContext.setEmitter(emitter);
             try {
                 if (this.state != AgentState.IDLE) {
                     emitter.send("错误：无法从状态运行代理: " + this.state);
@@ -167,6 +169,8 @@ public abstract class BaseAgent {
                 }
             } catch (Exception e) {
                 emitter.completeWithError(e);
+            } finally {
+                HumanInputContext.clear();
             }
         });
 

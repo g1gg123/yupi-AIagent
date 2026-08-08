@@ -21,31 +21,39 @@ export function generateChatId() {
 }
 
 /**
+ * 解析一个 SSE 事件块。
+ * 同时支持 `event:` 与 `data:` 行，未指定事件名时默认为 `message`。
+ */
+const parseEvent = (raw) => {
+  const lines = raw.split(/\r?\n/)
+  let event = 'message'
+  const dataLines = []
+  for (const line of lines) {
+    if (line.startsWith('event:')) {
+      event = line.slice(6).replace(/^ /, '')
+    } else if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).replace(/^ /, ''))
+    }
+  }
+  const data = dataLines.length ? dataLines.join('\n') : null
+  return { event, data }
+}
+
+/**
  * SSE 流式请求通用方法。
  * 浏览器端 Axios 基于 XHR，无法逐块读取 text/event-stream，
  * 因此 SSE 使用 fetch + ReadableStream 实现，实时解析 data: 事件。
  *
  * @param {string} path 接口路径，如 /love_app/chat/sse
  * @param {object} params query 参数
- * @param {object} handlers { onToken, onDone, onError }
+ * @param {object} handlers { onToken, onEvent, onDone, onError }
+ *   onEvent(eventName, payload) 用于处理命名事件，如 HUMAN_INPUT_REQUIRED
  * @returns {() => void} 中止函数，调用后停止接收流
  */
-export function sseStream(path, params, { onToken, onDone, onError } = {}) {
+export function sseStream(path, params, { onToken, onEvent, onDone, onError } = {}) {
   const controller = new AbortController()
   const query = new URLSearchParams(params).toString()
   const url = `${API_PREFIX}${path}?${query}`
-
-  const parseChunk = (raw) => {
-    // SSE 事件以空行分隔，可能携带多行 data:
-    const lines = raw.split(/\r?\n/)
-    const dataLines = []
-    for (const line of lines) {
-      if (line.startsWith('data:')) {
-        dataLines.push(line.slice(5).replace(/^ /, ''))
-      }
-    }
-    return dataLines.length ? dataLines.join('\n') : null
-  }
 
   ;(async () => {
     try {
@@ -67,13 +75,24 @@ export function sseStream(path, params, { onToken, onDone, onError } = {}) {
         const events = buffer.split(/\r?\n\r?\n/)
         buffer = events.pop() ?? ''
         for (const evt of events) {
-          const data = parseChunk(evt)
-          if (data !== null && data !== '') onToken?.(data)
+          const { event, data } = parseEvent(evt)
+          if (data === null || data === '') continue
+          if (event === 'HUMAN_INPUT_REQUIRED') {
+            onEvent?.(event, JSON.parse(data))
+          } else {
+            onToken?.(data)
+          }
         }
       }
       // 处理缓冲区中可能残留的尾部事件
-      const tail = parseChunk(buffer)
-      if (tail) onToken?.(tail)
+      const tail = parseEvent(buffer)
+      if (tail.data) {
+        if (tail.event === 'HUMAN_INPUT_REQUIRED') {
+          onEvent?.(tail.event, JSON.parse(tail.data))
+        } else {
+          onToken?.(tail.data)
+        }
+      }
       onDone?.()
     } catch (err) {
       if (err?.name === 'AbortError') {
@@ -97,7 +116,15 @@ export function chatWithManus(message, handlers) {
   return sseStream('/ai/manus/chat', { message }, handlers)
 }
 
-/** 多模态图片对话：SSE 流式 */
+/**
+ * 提交 askHuman 问题的用户回答。
+ *
+ * @param {string} questionId 问题 ID
+ * @param {string} answer 用户回答
+ */
+export function answerQuestion(questionId, answer) {
+  return request.post(`/questions/${questionId}/answer`, { answer })
+}
 
 /**
  * SSE 流式 POST 请求通用方法。
@@ -106,23 +133,12 @@ export function chatWithManus(message, handlers) {
  *
  * @param {string} path 接口路径
  * @param {object} body 请求体
- * @param {object} handlers { onToken, onDone, onError }
+ * @param {object} handlers { onToken, onEvent, onDone, onError }
  * @returns {() => void} 中止函数
  */
-export function ssePostStream(path, body, { onToken, onDone, onError } = {}) {
+export function ssePostStream(path, body, { onToken, onEvent, onDone, onError } = {}) {
   const controller = new AbortController()
   const url = `${API_PREFIX}${path}`
-
-  const parseChunk = (raw) => {
-    const lines = raw.split(/\r?\n/)
-    const dataLines = []
-    for (const line of lines) {
-      if (line.startsWith('data:')) {
-        dataLines.push(line.slice(5).replace(/^ /, ''))
-      }
-    }
-    return dataLines.length ? dataLines.join('\n') : null
-  }
 
   ;(async () => {
     try {
@@ -148,12 +164,23 @@ export function ssePostStream(path, body, { onToken, onDone, onError } = {}) {
         const events = buffer.split(/\r?\n\r?\n/)
         buffer = events.pop() ?? ''
         for (const evt of events) {
-          const data = parseChunk(evt)
-          if (data !== null && data !== '') onToken?.(data)
+          const { event, data } = parseEvent(evt)
+          if (data === null || data === '') continue
+          if (event === 'HUMAN_INPUT_REQUIRED') {
+            onEvent?.(event, JSON.parse(data))
+          } else {
+            onToken?.(data)
+          }
         }
       }
-      const tail = parseChunk(buffer)
-      if (tail) onToken?.(tail)
+      const tail = parseEvent(buffer)
+      if (tail.data) {
+        if (tail.event === 'HUMAN_INPUT_REQUIRED') {
+          onEvent?.(tail.event, JSON.parse(tail.data))
+        } else {
+          onToken?.(tail.data)
+        }
+      }
       onDone?.()
     } catch (err) {
       if (err?.name === 'AbortError') {
@@ -166,6 +193,7 @@ export function ssePostStream(path, body, { onToken, onDone, onError } = {}) {
 
   return () => controller.abort()
 }
+
 export function chatWithVisionAppSse(message, images, chatId, handlers) {
   return ssePostStream('/ai/vision/chat/sse', { message, images, chatId }, handlers)
 }

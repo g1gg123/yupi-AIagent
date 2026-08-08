@@ -10,6 +10,9 @@
       <span class="status" :class="{ live: streaming }">
         {{ streaming ? 'AI 正在回复…' : '就绪' }}
       </span>
+      <span v-if="pendingQuestion" class="status waiting">
+        等待用户输入…
+      </span>
     </header>
 
     <!-- 聊天记录 -->
@@ -48,7 +51,7 @@
     </main>
 
     <!-- 输入框 -->
-    <footer class="composer">
+    <footer v-if="!pendingQuestion" class="composer">
       <div class="composer-main">
         <div v-if="imageMode" class="image-tools">
           <button
@@ -106,12 +109,38 @@
         </div>
       </div>
     </footer>
+
+    <!-- 人机交互输入 -->
+    <footer v-else class="composer human-input">
+      <div class="human-input-prompt">
+        <strong>AI 需要你的帮助：</strong>
+        <p>{{ pendingQuestion.question }}</p>
+      </div>
+      <div class="composer-main">
+        <textarea
+          v-model="humanAnswer"
+          rows="1"
+          :placeholder="`请输入回答（超时时间：${pendingQuestion.timeoutSeconds} 秒）`"
+          @keydown.enter.exact.prevent="submitHumanAnswer"
+        ></textarea>
+        <button
+          type="button"
+          class="send"
+          :style="{ background: accent }"
+          :disabled="!humanAnswer.trim()"
+          @click="submitHumanAnswer"
+        >
+          提交
+        </button>
+      </div>
+    </footer>
   </div>
 </template>
 
 <script setup>
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { answerQuestion } from '../api'
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -143,6 +172,8 @@ const listEl = ref(null)
 const inputEl = ref(null)
 const fileInput = ref(null)
 const attachedImages = ref([])
+const pendingQuestion = ref(null)
+const humanAnswer = ref('')
 
 let seq = 0
 let abortCurrent = null
@@ -313,6 +344,13 @@ function submit() {
       }
       pending += token
     },
+    onEvent(event, payload) {
+      if (event === 'HUMAN_INPUT_REQUIRED') {
+        flushPending()
+        if (aiMsg) aiMsg.streaming = false
+        pendingQuestion.value = payload
+      }
+    },
     onDone() {
       streamEnded = true
     },
@@ -333,8 +371,40 @@ function stop() {
   typingCleanup?.()
   typingCleanup = null
   streaming.value = false
+  pendingQuestion.value = null
+  humanAnswer.value = ''
   for (const m of messages.value) {
     if (m.role === 'ai') m.streaming = false
+  }
+}
+
+async function submitHumanAnswer() {
+  const answer = humanAnswer.value.trim()
+  if (!answer || !pendingQuestion.value) return
+
+  const { questionId, question } = pendingQuestion.value
+  pendingQuestion.value = null
+  humanAnswer.value = ''
+
+  messages.value.push({
+    id: ++seq,
+    role: 'user',
+    content: answer,
+    stepNo: 0,
+  })
+  scrollToBottom()
+
+  try {
+    await answerQuestion(questionId, answer)
+  } catch (err) {
+    messages.value.push({
+      id: ++seq,
+      role: 'ai',
+      content: `提交回答失败：${err?.message || '请检查网络'}`,
+      streaming: false,
+      stepNo: 0,
+    })
+    streaming.value = false
   }
 }
 
@@ -620,6 +690,34 @@ onBeforeUnmount(stop)
   font-size: 12px;
   line-height: 1;
   cursor: pointer;
+}
+
+/* 人机交互输入 */
+.composer.human-input {
+  background: #fffbeb;
+  border-top-color: #f59e0b;
+}
+
+.human-input-prompt {
+  margin-bottom: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.human-input-prompt strong {
+  color: var(--accent);
+}
+
+.human-input-prompt p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.status.waiting {
+  color: #f59e0b;
+  font-weight: 600;
 }
 </style>
 
