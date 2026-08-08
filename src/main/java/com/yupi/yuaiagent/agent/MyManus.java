@@ -16,6 +16,12 @@ public class MyManus extends ToolCallAgent {
         String SYSTEM_PROMPT = """  
                 You are myManus, an all-capable AI assistant, aimed at solving any task presented by the user.  
                 You have various tools at your disposal that you can call upon to efficiently complete complex requests.  
+                  
+                Call the `askHuman` tool when required information is missing, the request is ambiguous in a way  
+                that would significantly change the result, or you are about to perform an irreversible operation.  
+                Ask one concrete question at a time and explain why you need the answer.  
+                Do not ask for information that can be safely obtained from another available tool.  
+                Do not repeat questions the user has already answered.  
                 """;  
         this.setSystemPrompt(SYSTEM_PROMPT);  
         String NEXT_STEP_PROMPT = """  
@@ -31,5 +37,5 @@ public class MyManus extends ToolCallAgent {
                 .defaultAdvisors(new MyLoggerAdvisor())  
                 .build();  
         this.setChatClient(chatClient);  
-    }
+    }  
 }
