@@ -21,6 +21,7 @@ public class ToolsRegistration {
         TerminalOperationTool terminalOperationTool = new TerminalOperationTool();
         PDFGenerationTool pdfGenerationTool = new PDFGenerationTool();
         TerminateTool terminateTool=new TerminateTool();
+        TimeTool timeTool = new TimeTool();
         //将对象转换成工具
         return ToolCallbacks.from(
             fileOperationTool,
@@ -29,7 +30,8 @@ public class ToolsRegistration {
             resourceDownloadTool,
             terminalOperationTool,
             pdfGenerationTool,
-            terminateTool   
+            terminateTool,
+            timeTool
         );
     }
 }

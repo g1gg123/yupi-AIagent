@@ -21,4 +21,11 @@ class MyManusTest {
         String answer = myManus.run(userPrompt);
         Assertions.assertNotNull(answer);
     }
+    @Test
+    void shouldGetCurrentShanghaiTime() {
+        String answer = myManus.run("现在上海是几月几日几点？请使用时间工具查询。");
+
+        Assertions.assertNotNull(answer);
+        System.out.println(answer);
+    }
 }

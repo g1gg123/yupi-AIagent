@@ -261,6 +261,7 @@ public class LoveApp {
         log.info("content: {}", content);
         return content;
     }
+    
     /**
      * 利用 ToolCallingManager 手动控制工具执行流程。
      *
