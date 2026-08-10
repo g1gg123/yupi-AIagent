@@ -5,6 +5,7 @@ tmp
 mcp-servers.json
 node_modules
 docs
+.worktrees/
 
 HELP.md
 target/
