@@ -197,3 +197,17 @@ export function ssePostStream(path, body, { onToken, onEvent, onDone, onError } 
 export function chatWithVisionAppSse(message, images, chatId, handlers) {
   return ssePostStream('/ai/vision/chat/sse', { message, images, chatId }, handlers)
 }
+
+/**
+ * AI 超级智能体（规划工作流）：一次性返回完整执行结果。
+ * 后端同步执行整个 PlanningFlow（规划→委派执行→重试/重规划），耗时较长，放宽超时。
+ *
+ * @param {string} message 用户目标
+ * @returns {Promise<AxiosResponse<{success:boolean, plan:object|null, output:string|null, error:string|null}>>}
+ */
+export function chatWithSuperAgent(message) {
+  return request.get('/ai/super_agent/chat', {
+    params: { message },
+    timeout: 600000,
+  })
+}

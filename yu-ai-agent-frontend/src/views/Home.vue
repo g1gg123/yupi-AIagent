@@ -8,7 +8,7 @@
 
       <h1>选择一个应用开始</h1>
 
-      <p class="sub">三个基于大模型的对话应用，实时流式输出。</p>
+      <p class="sub">四个基于大模型的 AI 应用。</p>
 
     </header>
 
@@ -51,6 +51,19 @@
         <h2>AI 识图助手</h2>
 
         <p>上传图片或输入图片描述，让 AI 多模态模型帮你理解图片内容。</p>
+
+        <span class="enter">进入应用 →</span>
+
+      </router-link>
+
+
+      <router-link to="/super-agent" class="app-card super">
+
+        <span class="app-no">04</span>
+
+        <h2>AI 规划智能体</h2>
+
+        <p>先规划再执行的超级智能体，展示完整计划、步骤状态与汇总结果。</p>
 
         <span class="enter">进入应用 →</span>
 
@@ -272,5 +285,28 @@
 
 }
 
+
+
+.app-card.super .app-no {
+
+  color: #2d6a4f;
+
+}
+
+
+
+.app-card.super:hover {
+
+  border-color: #2d6a4f;
+
+}
+
+
+
+.app-card.super .enter {
+
+  border-bottom-color: #2d6a4f;
+
+}
 </style>
 
