@@ -13,7 +13,7 @@ public class LovePlanningAgent extends ToolCallAgent {
             "askHuman",
             "searchWeb",
             "scrapeWebPage",
-            "imageSearch",
+            "searchImage",
             "generatePDF",
             "doTerminate");
 
