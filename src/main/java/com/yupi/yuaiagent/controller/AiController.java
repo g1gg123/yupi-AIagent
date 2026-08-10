@@ -13,6 +13,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.yupi.yuaiagent.agent.MyManus;
 import com.yupi.yuaiagent.app.LoveApp;
+import com.yupi.yuaiagent.flow.PlanningFlow;
+import com.yupi.yuaiagent.flow.PlanningFlowResult;
 
 import jakarta.annotation.Resource;
 import reactor.core.publisher.Flux;
@@ -28,6 +30,9 @@ public class AiController {
 
     @Resource
     private ChatModel dashscopeChatModel;
+
+    @Resource
+    private PlanningFlow planningFlow;
 
     /**
      * 简单的AI聊天（同步）
@@ -93,5 +98,17 @@ public class AiController {
     public SseEmitter doChatWithManus(String message) {
         MyManus myManus = new MyManus(allTools, dashscopeChatModel);
         return myManus.runStream(message);
+    }
+
+    /**
+     * 超级智能体（第八章：规划并执行工作流）
+     * Planner 生成结构化计划，PlanningFlow 逐步委派领域 Agent 执行，
+     * 失败自动重试 / 重规划，最终返回完整计划与汇总结果。
+     * @param message 用户目标
+     * @return 工作流执行结果（成功标志、计划快照、汇总输出或失败原因）
+     */
+    @GetMapping("/super_agent/chat")
+    public PlanningFlowResult doChatWithSuperAgent(String message) {
+        return planningFlow.run(message);
     }
 }

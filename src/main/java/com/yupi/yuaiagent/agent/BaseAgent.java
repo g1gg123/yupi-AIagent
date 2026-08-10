@@ -88,6 +88,10 @@ public abstract class BaseAgent {
                 results.add("Terminated: Reached max steps (" + maxSteps + ")");  
             }  
             return String.join("\n", results);  
+        } catch (AgentLoopException e) {
+            state = AgentState.ERROR;
+            log.error("Agent looped without recovery", e);
+            throw e;
         } catch (Exception e) {  
             state = AgentState.ERROR;  
             log.error("Error executing agent", e);  
@@ -217,9 +221,10 @@ public abstract class BaseAgent {
         }
 
         if (loopRecoveryCount >= maxLoopRecoveries) {
-            setState(AgentState.FINISHED);
-            log.warn("Agent terminated after {} loop recoveries. Last signal: {}",
+            setState(AgentState.ERROR);
+            log.warn("Agent loop recovery budget exhausted after {} attempts. Last signal: {}",
                     loopRecoveryCount, signal);
+            throw new AgentLoopException(signal);
         }
     }
 

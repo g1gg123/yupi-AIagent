@@ -3,6 +3,7 @@ package com.yupi.yuaiagent.agent;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 
@@ -10,7 +11,7 @@ import com.yupi.yuaiagent.advisor.MyLoggerAdvisor;
 
 @Component
 public class MyManus extends ToolCallAgent {
-    public MyManus(ToolCallback[] availableTools,ChatModel dashscopeChatModel) {
+    public MyManus(@Qualifier("superAgentCandidateTools") ToolCallback[] availableTools,ChatModel dashscopeChatModel) {
         super(availableTools);
         this.setName("myManus");
         String SYSTEM_PROMPT = """  

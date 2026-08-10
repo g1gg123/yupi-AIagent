@@ -89,7 +89,7 @@ public class LoopGuard {
                     .collect(Collectors.joining("|"));
             return new Fingerprint("tool:"+toolCalls);
         }
-        return new Fingerprint("text:"+normalizeArguments(message.getText()));
+        return new Fingerprint("text:"+normalizeText(message.getText()));
     }
 
     private String normalizeText(String text) {
