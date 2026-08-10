@@ -10,6 +10,9 @@
       <span class="status" :class="{ live: running }">
         {{ running ? '工作流执行中…' : '就绪' }}
       </span>
+      <span v-if="pendingQuestion" class="status waiting">
+        等待用户输入…
+      </span>
     </header>
 
     <!-- 主区域 -->
@@ -85,7 +88,7 @@
     </main>
 
     <!-- 输入栏 -->
-    <footer class="composer">
+    <footer v-if="!pendingQuestion" class="composer">
       <div class="composer-main">
         <textarea
           ref="inputEl"
@@ -104,13 +107,38 @@
         </button>
       </div>
     </footer>
+
+    <!-- 人机交互输入：智能体通过 askHuman 提问时显示 -->
+    <footer v-else class="composer human-input">
+      <div class="human-input-prompt">
+        <strong>AI 需要你的帮助：</strong>
+        <p>{{ pendingQuestion.question }}</p>
+        <p v-if="answerError" class="answer-error">{{ answerError }}</p>
+      </div>
+      <div class="composer-main">
+        <textarea
+          v-model="humanAnswer"
+          rows="1"
+          placeholder="请输入回答（服务端等待超时 5 分钟）"
+          @keydown.enter.exact.prevent="submitHumanAnswer"
+        ></textarea>
+        <button
+          type="button"
+          class="send"
+          :disabled="!humanAnswer.trim()"
+          @click="submitHumanAnswer"
+        >
+          提交
+        </button>
+      </div>
+    </footer>
   </div>
 </template>
 
 <script setup>
-import { nextTick, ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { chatWithSuperAgent } from '../api'
+import { answerQuestion, chatWithSuperAgent, getPendingQuestion } from '../api'
 
 const router = useRouter()
 const draft = ref('')
@@ -119,7 +147,11 @@ const rounds = ref([])
 const listEl = ref(null)
 const inputEl = ref(null)
 const expanded = ref(new Set())
+const pendingQuestion = ref(null)
+const humanAnswer = ref('')
+const answerError = ref('')
 let seq = 0
+let pollTimer = null
 
 const STATUS_TEXT = {
   NOT_STARTED: '未开始',
@@ -155,6 +187,28 @@ function scrollToBottom() {
   })
 }
 
+// 工作流执行中轮询 askHuman 待回答问题
+async function pollOnce() {
+  try {
+    const q = await getPendingQuestion()
+    // 已有待回答问题且未被回答时，以后端返回为准（可能是新问题）
+    pendingQuestion.value = q
+  } catch {
+    // 轮询失败（如后端重启）忽略，等待下一轮
+  }
+}
+function startPolling() {
+  stopPolling()
+  pollOnce()
+  pollTimer = setInterval(pollOnce, 2000)
+}
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
 async function submit() {
   const text = draft.value.trim()
   if (!text || running.value) return
@@ -163,18 +217,45 @@ async function submit() {
   rounds.value.push(round)
   running.value = true
   scrollToBottom()
+  startPolling()
   try {
     const res = await chatWithSuperAgent(text)
     round.result = res.data
   } catch (err) {
     round.httpError = err?.response?.data?.message || err?.message || '请确认后端服务已启动'
   } finally {
+    stopPolling()
+    pendingQuestion.value = null
+    humanAnswer.value = ''
+    answerError.value = ''
     round.loading = false
     running.value = false
     scrollToBottom()
     nextTick(() => inputEl.value?.focus())
   }
 }
+
+async function submitHumanAnswer() {
+  const answer = humanAnswer.value.trim()
+  if (!answer || !pendingQuestion.value) return
+  const { questionId } = pendingQuestion.value
+  answerError.value = ''
+  try {
+    await answerQuestion(questionId, answer)
+    pendingQuestion.value = null
+    humanAnswer.value = ''
+  } catch (err) {
+    if (err?.response?.status === 410) {
+      answerError.value = '问题已超时，智能体可能已跳过该步骤'
+      pendingQuestion.value = null
+      humanAnswer.value = ''
+    } else {
+      answerError.value = `提交失败：${err?.message || '请检查网络'}`
+    }
+  }
+}
+
+onBeforeUnmount(stopPolling)
 </script>
 
 <style scoped>
@@ -605,5 +686,38 @@ async function submit() {
 .send:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* 人机交互输入 */
+.composer.human-input {
+  background: #fffbeb;
+  border-top-color: #f59e0b;
+}
+
+.human-input-prompt {
+  margin-bottom: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.human-input-prompt strong {
+  color: #b45309;
+}
+
+.human-input-prompt p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.human-input-prompt .answer-error {
+  color: #b3261e;
+  font-size: 12px;
+}
+
+.status.waiting {
+  color: #f59e0b;
+  font-weight: 600;
 }
 </style>

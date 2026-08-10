@@ -2,6 +2,7 @@ package com.yupi.yuaiagent.interaction;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -62,6 +63,18 @@ public final class PendingQuestionStore {
             pending.remove(question.id());
             throw new HumanInputException("等待用户回答超时或失败", exception);
         }
+    }
+
+    /**
+     * 查询当前待回答的问题（若有）。
+     * <p>
+     * 单用户工作流同一时刻至多一个待回答问题（Agent 提问后会挂起等待回答），
+     * 供一次性同步接口的前端轮询使用。
+     *
+     * @return 当前待回答问题，无则空
+     */
+    public Optional<PendingQuestion> current() {
+        return pending.values().stream().findFirst();
     }
 
     /**

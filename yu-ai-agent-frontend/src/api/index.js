@@ -211,3 +211,17 @@ export function chatWithSuperAgent(message) {
     timeout: 600000,
   })
 }
+
+/**
+ * 轮询当前待回答的 askHuman 问题（用于一次性同步的工作流接口）。
+ * 无待回答问题时后端返回 204，此函数返回 null。
+ *
+ * @returns {Promise<{questionId: string, question: string} | null>}
+ */
+export function getPendingQuestion() {
+  return request
+    .get('/questions/pending', {
+      validateStatus: (status) => status === 200 || status === 204,
+    })
+    .then((res) => (res.status === 200 ? res.data : null))
+}
