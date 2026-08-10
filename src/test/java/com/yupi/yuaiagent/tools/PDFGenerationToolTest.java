@@ -62,6 +62,18 @@ class PDFGenerationToolTest {
     }
 
     @Test
+    void shouldReplaceUnsupportedGlyphInsteadOfFailingPdfGeneration() throws Exception {
+        String result = pdfGenerationTool.generatePDF(testFileName, "✨ 温馨提示：周末愉快");
+
+        Assertions.assertTrue(result.startsWith("PDF generated successfully to:"), result);
+        File targetFile = FileUtil.file(PDF_DIR, testFileName);
+        try (PdfDocument pdf = new PdfDocument(new PdfReader(targetFile))) {
+            String text = PdfTextExtractor.getTextFromPage(pdf.getFirstPage());
+            Assertions.assertTrue(text.contains("* 温馨提示：周末愉快"), text);
+        }
+    }
+
+    @Test
     void shouldEmbedLocalImageAtPlaceholder() throws Exception {
         File imageFile = createTempPng();
         String content = "前文\n{{image:0}}\n后文";

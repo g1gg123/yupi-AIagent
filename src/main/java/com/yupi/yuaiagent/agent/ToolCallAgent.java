@@ -58,6 +58,9 @@ public class ToolCallAgent extends ReActAgent {
     // 工具调用管理者
     private final ToolCallingManager toolCallingManager;
 
+    // 规范化模型生成的工具参数，确保执行和后续消息回放使用合法 JSON
+    private final ToolCallArgumentsNormalizer toolCallArgumentsNormalizer;
+
     // 关闭springAI的自动工具调用
     private final ChatOptions chatOptions;
 
@@ -65,6 +68,7 @@ public class ToolCallAgent extends ReActAgent {
         super();
         this.availableTools = availableTools;
         this.toolCallingManager = ToolCallingManager.builder().build();
+        this.toolCallArgumentsNormalizer = new ToolCallArgumentsNormalizer();
 
         this.chatOptions = ToolCallingChatOptions.builder()
                 .toolCallbacks(List.of(availableTools))
@@ -87,10 +91,11 @@ public class ToolCallAgent extends ReActAgent {
         List<Message> messageList=getMessageList();
         Prompt prompt = new Prompt(messageList, chatOptions);
         try {
-            ChatResponse chatResponse = getChatClient().prompt(prompt)
+            ChatResponse rawChatResponse = getChatClient().prompt(prompt)
                     .system(getSystemPrompt())
                     .call()
                     .chatResponse();
+            ChatResponse chatResponse = toolCallArgumentsNormalizer.normalize(rawChatResponse);
 
             //3.解析工具调用结果，获取要调用的工具
             this.toolCallChatResponse = chatResponse;
@@ -117,7 +122,7 @@ public class ToolCallAgent extends ReActAgent {
                 return true;
             }
         } catch (Exception e) {
-            log.error(getName() + "的思考过程遇到了问题: " + e.getMessage());  
+            log.error(getName() + "的思考过程遇到了问题", e);
             getMessageList().add(  
                 new AssistantMessage("处理时遇到错误: " + e.getMessage()));  
             return false;  

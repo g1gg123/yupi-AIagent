@@ -12,6 +12,7 @@ import com.itextpdf.layout.Document;
 import com.itextpdf.layout.element.Image;
 import com.itextpdf.layout.element.Paragraph;
 import com.yupi.yuaiagent.constant.FileConstant;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 
@@ -22,8 +23,10 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -31,6 +34,7 @@ import java.util.regex.Pattern;
  * PDF 生成工具类
  * 基于 iText 生成包含中文内容的 PDF 文件，支持在正文的 {{image:n}} 占位符处嵌入本地或网络图片
  */
+@Slf4j
 public class PDFGenerationTool {
 
     private static final File PDF_DIR = FileUtil.file(FileConstant.FILE_SAVE_DIR, "pdf");
@@ -96,6 +100,7 @@ public class PDFGenerationTool {
                     imageSources == null ? List.of() : imageSources, chineseFont);
             return "PDF generated successfully to: " + targetFile.getAbsolutePath();
         } catch (Exception e) {
+            log.error("Error generating PDF {}", targetFile.getAbsolutePath(), e);
             return "Error generating PDF: " + e.getMessage();
         }
     }
@@ -124,8 +129,33 @@ public class PDFGenerationTool {
         if (text.isEmpty()) {
             return false;
         }
-        document.add(new Paragraph(text).setFont(font));
+        document.add(new Paragraph(replaceUnsupportedGlyphs(text, font)).setFont(font));
         return true;
+    }
+
+    private String replaceUnsupportedGlyphs(String text, PdfFont font) {
+        StringBuilder normalized = new StringBuilder(text.length());
+        Set<String> unsupportedCodePoints = new LinkedHashSet<>();
+        int replacementCount = 0;
+        for (int offset = 0; offset < text.length();) {
+            int codePoint = text.codePointAt(offset);
+            if (isLayoutControl(codePoint) || font.containsGlyph(codePoint)) {
+                normalized.appendCodePoint(codePoint);
+            } else {
+                normalized.append('*');
+                unsupportedCodePoints.add(String.format(Locale.ROOT, "U+%04X", codePoint));
+                replacementCount++;
+            }
+            offset += Character.charCount(codePoint);
+        }
+        if (replacementCount > 0) {
+            log.warn("Replaced {} unsupported PDF glyph(s): {}", replacementCount, unsupportedCodePoints);
+        }
+        return normalized.toString();
+    }
+
+    private boolean isLayoutControl(int codePoint) {
+        return codePoint == '\n' || codePoint == '\r' || codePoint == '\t';
     }
 
     /**
@@ -138,6 +168,7 @@ public class PDFGenerationTool {
             scaleToFitPage(document, image);
             document.add(image);
         } catch (Exception e) {
+            log.warn("Failed to load PDF image at index {}: {}", index, e.getMessage());
             document.add(new Paragraph("图片加载失败（索引 " + index + "）").setFont(font));
         }
     }
